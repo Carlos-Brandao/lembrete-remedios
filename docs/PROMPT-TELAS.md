@@ -1,5 +1,7 @@
 # Prompt para a IA que vai desenhar as telas
 
+> **Histórico.** As telas já foram feitas a partir de `docs/entregavel-remedios/ENTREGA.md`. Este prompt fica só como registro.
+
 > Copie tudo abaixo da linha e cole na outra IA (v0, Lovable, Bolt, Cursor, Claude etc.),
 > junto com a pasta `web/`, ou pelo menos `web/src/App.tsx` e `web/src/lib/`.
 
