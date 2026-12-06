@@ -1,0 +1,123 @@
+import { useState } from "react";
+import { Check, ChevronLeft, CircleCheck, Hand } from "lucide-react";
+import type { Dose } from "../lib/api";
+import { faltando, horaCurta, type Bloco } from "../lib/dia";
+import { BolinhaBloco, Botao } from "../componentes/base";
+
+type Props = {
+  bloco: Bloco;
+  /** Marca as doses; devolve os nomes das que falharam (vazio = tudo certo). */
+  onConfirmar: (doses: Dose[]) => Promise<string[]>;
+  onTomarDepois: (d: Dose) => Promise<void>;
+  onVoltar: () => void;
+};
+
+/** Tela 02: tudo começa marcado; ela desmarca o que NÃO tomou. */
+export function TelaEscolher({ bloco, onConfirmar, onTomarDepois, onVoltar }: Props) {
+  const falta = faltando(bloco);
+  const tomadas = bloco.doses.filter((d) => d.status === "tomada");
+  const [desmarcadas, setDesmarcadas] = useState<Set<string>>(new Set());
+  const [ocupado, setOcupado] = useState(false);
+  const [saindo, setSaindo] = useState<string | null>(null);
+  const [falhas, setFalhas] = useState<string[]>([]);
+
+  const marcadas = falta.filter((d) => !desmarcadas.has(d.dose_id));
+  const alternar = (id: string) =>
+    setDesmarcadas((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+
+  async function confirmar() {
+    if (marcadas.length === 0) return onVoltar();
+    setOcupado(true);
+    const erros = await onConfirmar(marcadas);
+    setOcupado(false);
+    setFalhas(erros);
+  }
+
+  async function depois(d: Dose) {
+    setOcupado(true);
+    try {
+      await onTomarDepois(d);
+      setSaindo(d.dose_id);
+    } catch {
+      // o aviso com o motivo já aparece embaixo
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <main className="pagina">
+      <button type="button" className="link" onClick={onVoltar}><ChevronLeft /> Voltar</button>
+
+      <header className="cab-bloco">
+        <BolinhaBloco nome={bloco.horario} tamanho={72} />
+        <div>
+          <h1>{bloco.horario}</h1>
+          <p>{horaCurta(bloco.hora)} h</p>
+        </div>
+      </header>
+
+      {falta.length > 0 && (
+        <p className="dica"><Hand /> <span>Toque no remédio que você NÃO tomou para desmarcar.</span></p>
+      )}
+
+      {falhas.length > 0 && (
+        <p className="dica" role="alert" style={{ color: "var(--nao)" }}>
+          Não deu para marcar: {falhas.join(", ")}. Tente de novo.
+        </p>
+      )}
+
+      {falta.map((d) => {
+        const marcada = !desmarcadas.has(d.dose_id);
+        const detalhe = [d.dose, d.instrucao].filter(Boolean).join(" · ");
+        return (
+          <div key={d.dose_id} className={`linha-marcar ${saindo === d.dose_id ? "sai-linha" : ""}`}>
+            <button
+              type="button"
+              className={`marcar ${marcada ? "" : "marcar--nao"}`}
+              aria-pressed={marcada}
+              onClick={() => alternar(d.dose_id)}
+              disabled={ocupado}
+            >
+              <span className="caixa" aria-hidden>{marcada && <Check strokeWidth={3.5} key="v" />}</span>
+              <span>
+                <span className="marcar__nome" style={{ display: "block" }}>
+                  {d.remedio}{d.adiada && <span className="etiqueta">adiado</span>}
+                </span>
+                {marcada
+                  ? <span className="marcar__det" style={{ display: "block" }}>{detalhe}</span>
+                  : <span className="marcar__nao" style={{ display: "block" }}>Não tomei</span>}
+              </span>
+            </button>
+            {d.pode_adiar && (
+              <button type="button" className="link" disabled={ocupado} onClick={() => depois(d)}>
+                Tomar depois
+              </button>
+            )}
+          </div>
+        );
+      })}
+
+      {tomadas.map((d) => (
+        <div key={d.dose_id} className="cartao ja-tomado">
+          {d.remedio}
+          <span><CircleCheck /> Tomado</span>
+        </div>
+      ))}
+
+      {falta.length > 0 ? (
+        <Botao icone={<Check />} disabled={ocupado} onClick={confirmar}>
+          {marcadas.length === 0
+            ? "Voltar sem marcar"
+            : <>Confirmar: tomei <span key={marcadas.length} className="troca-texto">{marcadas.length}</span> de {falta.length}</>}
+        </Botao>
+      ) : (
+        <Botao variante="secundario" icone={<ChevronLeft />} onClick={onVoltar}>Voltar</Botao>
+      )}
+    </main>
+  );
+}
