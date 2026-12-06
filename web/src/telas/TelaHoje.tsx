@@ -1,3 +1,4 @@
+import { rotuloAdiado } from "../lib/dia";
 import { forwardRef } from "react";
 import { AlarmClock, Bell, CheckCheck, ChevronRight, CircleCheck, ListChecks, Table2 } from "lucide-react";
 import {
@@ -152,7 +153,7 @@ const BlocoAgora = forwardRef<HTMLElement, AgoraProps>(function BlocoAgora(p, re
               <ul className="lista-faltam">
                 {falta.map((d) => (
                   <li key={d.dose_id}>
-                    <span>{d.remedio}{d.adiada && <span className="etiqueta">adiado</span>}</span>
+                    <span>{d.remedio}{d.adiada && <span className="etiqueta">{rotuloAdiado(d.adiado_de)}</span>}</span>
                   </li>
                 ))}
               </ul>

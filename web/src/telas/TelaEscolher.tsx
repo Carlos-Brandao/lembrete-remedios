@@ -1,3 +1,4 @@
+import { rotuloAdiado } from "../lib/dia";
 import { useState } from "react";
 import { Check, ChevronLeft, CircleCheck, Hand } from "lucide-react";
 import type { Dose } from "../lib/api";
@@ -86,7 +87,7 @@ export function TelaEscolher({ bloco, onConfirmar, onTomarDepois, onVoltar }: Pr
               <span className="caixa" aria-hidden>{marcada && <Check strokeWidth={3.5} key="v" />}</span>
               <span>
                 <span className="marcar__nome" style={{ display: "block" }}>
-                  {d.remedio}{d.adiada && <span className="etiqueta">adiado</span>}
+                  {d.remedio}{d.adiada && <span className="etiqueta">{rotuloAdiado(d.adiado_de)}</span>}
                 </span>
                 {marcada
                   ? <span className="marcar__det" style={{ display: "block" }}>{detalhe}</span>

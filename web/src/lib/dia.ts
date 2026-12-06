@@ -134,3 +134,6 @@ export function comArtigo(nome: string) {
   if (/^(tarde|noite|manha|ceia)\b/.test(n)) return `a ${nome}`;
   return `o ${nome}`;
 }
+
+/** Selo da dose adiada: "adiado do Café da manhã" (ou só "adiado"). */
+export const rotuloAdiado = (de?: string | null) => (de ? `adiado d${comArtigo(de)}` : "adiado");

@@ -10,13 +10,20 @@ const ICONES: Record<IconeBloco, LucideIcon> = {
   sunrise: Sunrise, coffee: Coffee, sun: Sun, "cloud-sun": CloudSun, sunset: Sunset, moon: Moon, pill: Pill,
 };
 
+export function IconeDoBloco({ icone }: { icone: IconeBloco }) {
+  const I = ICONES[icone];
+  return <I style={{ color: CORES_BLOCO[icone].icone }} />;
+}
+
 export function iconeBloco(nome: string) {
   const chave = iconeDoBloco(nome);
   return { Icone: ICONES[chave], cores: CORES_BLOCO[chave] };
 }
 
-export function BolinhaBloco({ nome, tamanho = 52 }: { nome: string; tamanho?: number }) {
-  const { Icone, cores } = iconeBloco(nome);
+export function BolinhaBloco({ nome, icone, tamanho = 52 }: { nome?: string; icone?: IconeBloco; tamanho?: number }) {
+  const chave = icone ?? iconeDoBloco(nome ?? "");
+  const Icone = ICONES[chave];
+  const cores = CORES_BLOCO[chave];
   return (
     <span className="bolinha" style={{ width: tamanho, height: tamanho, background: cores.fundo, color: cores.icone }} aria-hidden>
       <Icone strokeWidth={2.2} />

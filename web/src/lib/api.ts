@@ -17,6 +17,8 @@ export type Dose = {
   status: "pendente" | "tomada" | "esquecida";
   adiada: boolean;
   pode_adiar: boolean;
+  /** Fase 2: nome do bloco de onde a dose veio (só quando adiada). */
+  adiado_de?: string | null;
 };
 
 const CHAVE = "lembrete.token";
@@ -55,4 +57,80 @@ export const api = {
       p_p256dh: s.keys?.p256dh,
       p_auth: s.keys?.auth,
     }),
+};
+
+// ===========================================================================
+// Fase 2 · área do cuidador (login com link mágico; só funciona para quem é cuidador)
+// ===========================================================================
+
+export type IconeBlocoCad = "sunrise" | "coffee" | "sun" | "cloud-sun" | "sunset" | "moon" | "pill";
+export type FormaRemedio = "comprimido" | "cápsula" | "gotas" | "ml";
+
+export type BlocoCad = {
+  id: string;
+  nome: string;
+  hora: string; // "08:00:00"
+  icone: IconeBlocoCad;
+  remedios: { id: string; nome: string }[];
+};
+
+export type RemedioCad = {
+  id: string;
+  nome: string;
+  quantidade: number | null;
+  forma: FormaRemedio | null;
+  dose: string;
+  instrucao: string | null;
+  pode_adiar: boolean;
+  ativo: boolean;
+  /** 0=dom..6=sáb; null = todo dia */
+  dias_semana: number[] | null;
+  horarios: string[];
+};
+
+export type RemedioNovo = Omit<RemedioCad, "id" | "dose"> & { id: string | null };
+
+export type StatusOpenBot = {
+  chave: string | null;
+  permissoes: { ver_dia: boolean; marcar: boolean; cadastro: boolean } | null;
+  webhook_url: string | null;
+  ultimo_contato_em: string | null;
+  ultimo_erro: { em: string; erro: string } | null;
+  atividade: (
+    | { tipo: "marcou"; em: string; bloco: string; marcadas: number; total: number }
+    | { tipo: "avisos"; em: string; de: string; bloco: string; quantos: number; canal: string | null }
+  )[];
+};
+
+export const cuidador = {
+  entrar: async (email: string) => {
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: `${location.origin}/cuidador`, shouldCreateUser: false },
+    });
+    if (error) throw new Error(error.message);
+  },
+  sair: () => supabase.auth.signOut(),
+
+  listarBlocos: () => rpc<BlocoCad[]>("listar_blocos", {}),
+  salvarBloco: (b: { id: string | null; nome: string; hora: string; icone: IconeBlocoCad; remedios: string[] }) =>
+    rpc<string>("salvar_bloco", {
+      p_id: b.id, p_nome: b.nome, p_hora: b.hora, p_icone: b.icone, p_remedios: b.remedios,
+    }),
+  excluirBloco: (id: string) => rpc<void>("excluir_bloco", { p_id: id }),
+
+  listarRemedios: () => rpc<RemedioCad[]>("listar_remedios", {}),
+  salvarRemedio: (r: RemedioNovo) =>
+    rpc<string>("salvar_remedio", {
+      p_id: r.id, p_nome: r.nome, p_quantidade: r.quantidade, p_forma: r.forma, p_instrucao: r.instrucao,
+      p_pode_adiar: r.pode_adiar, p_ativo: r.ativo, p_horarios: r.horarios, p_dias_semana: r.dias_semana,
+    }),
+  pausarRemedio: (id: string, ativo: boolean) => rpc<void>("pausar_remedio", { p_id: id, p_ativo: ativo }),
+  excluirRemedio: (id: string) => rpc<void>("excluir_remedio", { p_id: id }),
+
+  statusOpenBot: () => rpc<StatusOpenBot>("status_openbot", {}),
+  criarChave: () => rpc<string>("criar_chave_agente", {}),
+  revogarChave: () => rpc<void>("revogar_chave_agente", {}),
+  salvarWebhook: (url: string | null) => rpc<void>("salvar_openbot", { p_webhook_url: url }),
+  enviarTeste: () => rpc<void>("enviar_teste_openbot", {}),
 };

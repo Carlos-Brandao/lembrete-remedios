@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/cuidador", "destination": "/index.html" }]
+}
