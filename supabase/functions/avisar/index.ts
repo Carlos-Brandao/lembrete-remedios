@@ -1,17 +1,22 @@
-// Edge Function chamada pelo pg_cron a cada 5 minutos.
-// Pergunta ao banco quais avisos mandar agora (avisos_pendentes) e manda Web Push.
-// WhatsApp (fase 2) fica em avisarWhatsApp(), hoje só registra no log.
+// Edge Function chamada pelo pg_cron a cada 5 minutos (ENTREGA.md §3b e §4b).
+// 1. processar_blocos() decide os lembretes e as passagens (idempotente) e põe na fila eventos_agente.
+// 2. Entrega de cada mensagem:
+//    - webhook da rotina do OpenBot, se configurado (10 s); falhou → push e registra o erro;
+//    - sem webhook e OpenBot online (buscou mensagens nos últimos 10 min) → fica na fila para ele buscar;
+//    - OpenBot fora do ar → push do app.
+// 3. Mensagem na fila há mais de 6 min sem o OpenBot buscar → push (o Mac pode ter desligado).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
-type Aviso = {
+type Evento = {
+  id: string;
   paciente_id: string;
-  horario_id: string;
-  horario: string;
-  remedios: string[];
-  aviso_n: number;
-  mandar_push: boolean;
-  avisar_cuidador: boolean;
+  tipo: "lembrete" | "passou_para_proximo" | "teste";
+  bloco: string | null;
+  faltam: string[];
+  texto: string;
+  aviso_n: number | null;
+  criado_em: string;
 };
 
 const env = (k: string) => {
@@ -20,12 +25,7 @@ const env = (k: string) => {
   return v;
 };
 
-webpush.setVapidDetails(
-  env("VAPID_SUBJECT"), // ex.: "mailto:voce@exemplo.com"
-  env("VAPID_PUBLIC_KEY"),
-  env("VAPID_PRIVATE_KEY"),
-);
-
+webpush.setVapidDetails(env("VAPID_SUBJECT"), env("VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 
 Deno.serve(async (req) => {
@@ -33,33 +33,87 @@ Deno.serve(async (req) => {
     return new Response("proibido", { status: 403 });
   }
 
-  const { data, error } = await db.rpc("avisos_pendentes");
+  const { data: novos, error } = await db.rpc("processar_blocos");
   if (error) return new Response(error.message, { status: 500 });
-  const avisos = (data ?? []) as Aviso[];
 
-  let enviados = 0;
-  for (const a of avisos) {
-    if (a.mandar_push) enviados += await mandarPush(a);
-    if (a.aviso_n >= 2 && a.mandar_push) await avisarWhatsApp(a, "paciente");
-    if (a.avisar_cuidador) await avisarWhatsApp(a, "cuidador");
-  }
-  return Response.json({ avisos: avisos.length, push_enviados: enviados });
+  // Testes pedidos pelo cuidador e mensagens que ficaram na fila.
+  const { data: fila } = await db
+    .from("eventos_agente")
+    .select("*")
+    .is("entregue_em", null)
+    .gt("criado_em", new Date(Date.now() - 30 * 60_000).toISOString());
+
+  const porId = new Map<string, Evento>();
+  for (const e of [...((novos ?? []) as Evento[]), ...((fila ?? []) as Evento[])]) porId.set(e.id, e);
+
+  const resumo = { webhook: 0, fila: 0, push: 0 };
+  for (const e of porId.values()) resumo[await entregar(e)]++;
+  return Response.json({ eventos: porId.size, ...resumo });
 });
 
-async function mandarPush(a: Aviso): Promise<number> {
+async function entregar(e: Evento): Promise<"webhook" | "fila" | "push"> {
+  const { data: integ } = await db
+    .from("integracao_openbot")
+    .select("webhook_url")
+    .eq("paciente_id", e.paciente_id)
+    .maybeSingle();
+
+  if (integ?.webhook_url) {
+    const erro = await postarWebhook(integ.webhook_url, e);
+    if (!erro) {
+      await marcar(e, "webhook");
+      return "webhook";
+    }
+    await db
+      .from("integracao_openbot")
+      .update({ ultimo_erro_em: new Date().toISOString(), ultimo_erro: `OpenBot fora do ar: ${erro}` })
+      .eq("paciente_id", e.paciente_id);
+  } else {
+    const { data: online } = await db.rpc("openbot_online", { p_paciente: e.paciente_id });
+    const idadeMin = (Date.now() - new Date(e.criado_em).getTime()) / 60_000;
+    if (online && idadeMin < 6) return "fila"; // o agente busca em GET /eventos
+  }
+
+  await mandarPush(e);
+  await marcar(e, "push");
+  return "push";
+}
+
+async function postarWebhook(url: string, e: Evento): Promise<string | null> {
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ evento: e.tipo, bloco: e.bloco, faltam: e.faltam, texto: e.texto, aviso: e.aviso_n }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return r.ok ? null : `HTTP ${r.status}`;
+  } catch (err) {
+    return (err as Error).name === "TimeoutError" ? "sem resposta em 10 s" : (err as Error).message;
+  }
+}
+
+async function marcar(e: Evento, canal: "webhook" | "push") {
+  await db
+    .from("eventos_agente")
+    .update({ entregue_em: new Date().toISOString(), canal })
+    .eq("id", e.id)
+    .is("entregue_em", null);
+}
+
+async function mandarPush(e: Evento) {
   const { data: inscricoes } = await db
     .from("inscricoes_push")
     .select("id, endpoint, p256dh, auth")
-    .eq("paciente_id", a.paciente_id);
+    .eq("paciente_id", e.paciente_id);
 
   const payload = JSON.stringify({
-    title: a.aviso_n > 1 ? `Lembrete: remédios do ${a.horario}` : `Hora dos remédios do ${a.horario}`,
-    body: a.remedios.join(", "),
-    tag: `horario-${a.horario_id}`, // substitui o aviso anterior do mesmo horário
+    title: e.bloco ? `Remédios · ${e.bloco}` : "Remédios",
+    body: e.texto,
+    tag: e.bloco ? `bloco-${e.bloco}` : "teste", // substitui o aviso anterior do mesmo bloco
     url: "/",
   });
 
-  let ok = 0;
   for (const s of inscricoes ?? []) {
     try {
       await webpush.sendNotification(
@@ -67,22 +121,13 @@ async function mandarPush(a: Aviso): Promise<number> {
         payload,
         { TTL: 60 * 30, urgency: "high" },
       );
-      ok++;
-    } catch (e) {
-      const status = (e as { statusCode?: number }).statusCode;
-      // Inscrição expirou (app removido, permissão tirada): apaga.
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode;
       if (status === 404 || status === 410) {
-        await db.from("inscricoes_push").delete().eq("id", s.id);
+        await db.from("inscricoes_push").delete().eq("id", s.id); // inscrição expirou
       } else {
-        console.error("push falhou", status, e);
+        console.error("push falhou", status, err);
       }
     }
   }
-  return ok;
-}
-
-// FASE 2: mandar pela WhatsApp Cloud API (Meta) com modelo de mensagem aprovado.
-// Números ficam em pacientes.whatsapp e pacientes.whatsapp_cuidador.
-async function avisarWhatsApp(a: Aviso, para: "paciente" | "cuidador") {
-  console.log(`[whatsapp:${para}] ${a.horario}: ${a.remedios.join(", ")} (aviso ${a.aviso_n})`);
 }
