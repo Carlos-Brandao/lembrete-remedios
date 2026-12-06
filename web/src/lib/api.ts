@@ -1,4 +1,5 @@
-// Única porta do app para o banco. A paciente não faz login: usa o token do link (/?k=<token>).
+// Única porta do app para o banco. A paciente entra com e-mail e senha uma vez (ou pelo link /?k=<token>);
+// o token fica guardado no aparelho e é ele que as funções dela conferem.
 import { createClient } from "@supabase/supabase-js";
 
 export const supabase = createClient(
@@ -33,6 +34,25 @@ export function pegarToken(): string | null {
     history.replaceState(null, "", url);
   }
   return localStorage.getItem(CHAVE);
+}
+
+/** Login da paciente: entra com e-mail e senha e guarda o token dela no aparelho. */
+export async function entrarPaciente(email: string, senha: string): Promise<string> {
+  const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
+  if (error) throw new Error(error.message);
+  return tokenDaSessao();
+}
+
+/** Com uma sessão aberta, busca o token do paciente ligado a esta conta. */
+export async function tokenDaSessao(): Promise<string> {
+  const token = await rpc<string | null>("meu_token", {});
+  if (!token) throw new Error("conta sem paciente");
+  localStorage.setItem(CHAVE, token);
+  return token;
+}
+
+export function esquecerToken() {
+  localStorage.removeItem(CHAVE);
 }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {

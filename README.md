@@ -27,8 +27,9 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
 
 ## Como funciona a segurança
 
-- A mãe **não faz login**. O celular dela guarda um token secreto que vem no link `https://SEU-DOMINIO/?k=<token>`.
-  Ela (anon) **não lê nenhuma tabela**; só chama `hoje`, `tomei`, `tomei_horario`, `tomar_depois` e `salvar_push`, que conferem o token.
+- A mãe **entra uma vez com e-mail e senha** (conta criada por você no Auth e ligada em `pacientes.user_id`). O app pega o token dela com `meu_token()` e guarda no aparelho, então ela não precisa entrar de novo.
+  O link antigo `https://SEU-DOMINIO/?k=<token>` continua funcionando.
+  Ela **não lê nenhuma tabela**; só chama `hoje`, `tomei`, `tomei_horario`, `tomar_depois` e `salvar_push`, que conferem o token.
 - O cuidador (authenticated) só vê o paciente ligado a ele na tabela `cuidadores`. Todas as tabelas têm RLS.
   **Desligue o cadastro aberto** em Authentication → Sign In / Providers. O login do app não cria conta nova (`shouldCreateUser: false`).
 - O OpenBot usa uma **chave `rmd_live_…`** gerada na tela OpenBot. O banco guarda só o hash (sha256), e a chave aparece uma vez.
@@ -37,7 +38,7 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
 
 ## Montar (uma vez)
 
-1. **Banco:** rode as duas migrações em ordem, `…_inicial.sql` e depois `…_fase2.sql`, pelo SQL Editor ou com `npx supabase db push`.
+1. **Banco:** rode as migrações em ordem, `…_inicial.sql`, `…_fase2.sql` e `…_login_paciente.sql`, pelo SQL Editor ou com `npx supabase db push`.
    Num banco que já tem a inicial, rode só a fase2: ela converte os dados existentes. As funções `hoje`, `tomei`, `tomei_horario` e `tomar_depois` mantêm a mesma assinatura.
 2. **Chaves VAPID** (push):
    ```bash
@@ -60,9 +61,13 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
    where u.email = 'SEU-EMAIL' and p.nome = 'Mãe';
    ```
 8. **Web:** copie `web/.env.example` para `web/.env.local` e preencha. Publique na Vercel com root `web/` e as mesmas variáveis. O `vercel.json` já manda `/cuidador` para o app. É preciso **HTTPS** para o push.
-9. **No iPhone dela:**
-   - Abra o link com `?k=` **no Safari** e toque em Compartilhar → **Adicionar à Tela de Início**.
-   - Abra pelo ícone e toque em **Ativar avisos**.
+9. **Conta dela:** em Authentication → Users → **Add user → Create new user**, com e-mail, senha e **Auto Confirm User** marcado. Depois rode:
+   ```sql
+   update pacientes set user_id = (select id from auth.users where email = 'EMAIL-DELA') where nome = 'Mãe';
+   ```
+10. **No iPhone dela:**
+   - Abra o site **no Safari** e toque em Compartilhar → **Adicionar à Tela de Início**.
+   - Abra pelo ícone, entre com o e-mail e a senha dela (só uma vez) e toque em **Ativar avisos**.
    - Em Ajustes → Notificações → Remédios, ative **Sons** e libere o app nos modos Foco.
 
 ## OpenBot (no Mac)

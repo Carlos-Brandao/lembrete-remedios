@@ -2,7 +2,7 @@
 // A lógica de recarga (ao abrir, ao voltar ao app e a cada 60 s) é a mesma do esqueleto.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Hourglass, RefreshCw, Smile, Unlink, WifiOff } from "lucide-react";
-import { api, pegarToken, type Dose } from "./lib/api";
+import { api, esquecerToken, pegarToken, type Dose } from "./lib/api";
 import {
   agruparBlocos, blocoAtual, chaveDia, comArtigo, faltando, minutosAgora, progresso, type Bloco,
 } from "./lib/dia";
@@ -11,6 +11,7 @@ import { TelaHoje, type Celebra } from "./telas/TelaHoje";
 import { TelaEscolher } from "./telas/TelaEscolher";
 import { TelaResumo } from "./telas/TelaResumo";
 import { Parabens } from "./telas/Parabens";
+import { Login } from "./telas/Login";
 
 type Nav = { tela: "hoje" } | { tela: "bloco"; horarioId: string } | { tela: "resumo" };
 
@@ -29,7 +30,7 @@ function frase(e: unknown) {
 const ehErroDeRede = (m: string) => !navigator.onLine || /fetch|network|rede|load failed/i.test(m);
 
 export default function App() {
-  const [token] = useState(pegarToken);
+  const [token, setToken] = useState(pegarToken);
   const [doses, setDoses] = useState<Dose[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -188,12 +189,15 @@ export default function App() {
   }
 
   // ---- Estados (05 a 08) ----
-  if (!token)
-    return <Estado pet icone={<Unlink />} titulo="Peça o link de configuração para quem cuida dos seus remédios." />;
+  if (!token) return <Login aoEntrar={setToken} />;
 
   if (doses === null) {
     if (erro && /token inválido/.test(erro))
-      return <Estado pet icone={<Unlink />} titulo="Este link não vale mais." texto="Peça um link novo para quem cuida dos seus remédios." />;
+      return (
+        <Estado pet icone={<Unlink />} titulo="Seu acesso mudou." texto="Entre de novo com o seu e-mail e senha.">
+          <Botao onClick={() => { esquecerToken(); setErro(null); setToken(null); }}>Entrar de novo</Botao>
+        </Estado>
+      );
     if (erro && ehErroDeRede(erro))
       return (
         <Estado icone={<WifiOff />} titulo="Sem internet." texto="Tentando de novo…">
