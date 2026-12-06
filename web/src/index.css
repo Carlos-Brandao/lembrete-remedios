@@ -1,0 +1,4 @@
+/* Estilo mínimo de propósito: as telas finais são feitas a partir do docs/PROMPT-TELAS.md. */
+:root { font-family: system-ui, sans-serif; font-size: 20px; color: #000; background: #fff; }
+body { margin: 0; padding: env(safe-area-inset-top) 16px 32px; }
+button { font-size: 1rem; padding: 14px 18px; min-height: 56px; }

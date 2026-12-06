@@ -1,0 +1,3 @@
+[functions.avisar]
+# Chamada pelo cron com x-cron-secret; não usa JWT de usuário.
+verify_jwt = false
