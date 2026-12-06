@@ -27,7 +27,7 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
 
 ## Como funciona a segurança
 
-- A mãe **entra uma vez com e-mail e senha** (conta criada por você no Auth e ligada em `pacientes.user_id`). O app pega o token dela com `meu_token()` e guarda no aparelho, então ela não precisa entrar de novo.
+- A mãe **entra uma vez com usuário e senha** (ex.: `sheila`; conta criada por você no Auth e ligada em `pacientes.user_id` e `pacientes.usuario`). A função `entrar` troca o usuário pelo e-mail no servidor, sem expor o e-mail. O app pega o token dela com `meu_token()` e guarda no aparelho, então ela não precisa entrar de novo.
   O link antigo `https://SEU-DOMINIO/?k=<token>` continua funcionando.
   Ela **não lê nenhuma tabela**; só chama `hoje`, `tomei`, `tomei_horario`, `tomar_depois` e `salvar_push`, que conferem o token.
 - O cuidador (authenticated) só vê o paciente ligado a ele na tabela `cuidadores`. Todas as tabelas têm RLS.
@@ -38,7 +38,7 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
 
 ## Montar (uma vez)
 
-1. **Banco:** rode as migrações em ordem, `…_inicial.sql`, `…_fase2.sql` e `…_login_paciente.sql`, pelo SQL Editor ou com `npx supabase db push`.
+1. **Banco:** rode as migrações em ordem, `…_inicial.sql`, `…_fase2.sql`, `…_login_paciente.sql` e `…_usuario_paciente.sql`, pelo SQL Editor ou com `npx supabase db push`.
    Num banco que já tem a inicial, rode só a fase2: ela converte os dados existentes. As funções `hoje`, `tomei`, `tomei_horario` e `tomar_depois` mantêm a mesma assinatura.
 2. **Chaves VAPID** (push):
    ```bash
@@ -52,6 +52,9 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
    ```bash
    npx supabase functions deploy agente --no-verify-jwt
    ```
+   ```bash
+   npx supabase functions deploy entrar --no-verify-jwt
+   ```
 5. **Cron:** abra o `supabase/cron.sql`, troque os `<...>` **no editor**, sem salvar no arquivo, e rode. Ele chama `avisar` a cada 5 minutos.
 6. **Rotina:** ajuste o `supabase/seed-mae.sql` e rode. Ele mostra o link da mãe e o id da paciente.
 7. **Ligar você como cuidador:** entre uma vez em `/cuidador` para criar o login. Isso só funciona se o usuário já existir; senão, convide-se em Authentication → Users → Invite. Depois rode no SQL Editor:
@@ -63,11 +66,11 @@ docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-
 8. **Web:** copie `web/.env.example` para `web/.env.local` e preencha. Publique na Vercel com root `web/` e as mesmas variáveis. O `vercel.json` já manda `/cuidador` para o app. É preciso **HTTPS** para o push.
 9. **Conta dela:** em Authentication → Users → **Add user → Create new user**, com e-mail, senha e **Auto Confirm User** marcado. Depois rode:
    ```sql
-   update pacientes set user_id = (select id from auth.users where email = 'EMAIL-DELA') where nome = 'Mãe';
+   update pacientes set user_id = (select id from auth.users where email = 'EMAIL-DELA'), usuario = 'nome-dela' where nome = 'Mãe';
    ```
 10. **No iPhone dela:**
    - Abra o site **no Safari** e toque em Compartilhar → **Adicionar à Tela de Início**.
-   - Abra pelo ícone, entre com o e-mail e a senha dela (só uma vez) e toque em **Ativar avisos**.
+   - Abra pelo ícone, entre com o usuário e a senha dela (só uma vez) e toque em **Ativar avisos**.
    - Em Ajustes → Notificações → Remédios, ative **Sons** e libere o app nos modos Foco.
 
 ## OpenBot (no Mac)

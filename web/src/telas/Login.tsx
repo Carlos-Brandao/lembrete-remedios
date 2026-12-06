@@ -6,14 +6,14 @@ import { entrarPaciente, supabase, tokenDaSessao } from "../lib/api";
 import { Botao, Estado, LogoPet } from "../componentes/base";
 
 function frase(m: string) {
-  if (/invalid login credentials/i.test(m)) return "E-mail ou senha errados.";
+  if (/invalid login credentials/i.test(m)) return "Usuário ou senha errados.";
   if (m.includes("conta sem paciente")) return "Esta conta não está ligada a nenhuma paciente. Fale com quem cuida dos seus remédios.";
   return "Não deu certo. Tente de novo.";
 }
 
 export function Login({ aoEntrar }: { aoEntrar: (token: string) => void }) {
   const [verificando, setVerificando] = useState(true);
-  const [email, setEmail] = useState("");
+  const [usuario, setUsuario] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -42,14 +42,14 @@ export function Login({ aoEntrar }: { aoEntrar: (token: string) => void }) {
           e.preventDefault();
           setOcupado(true);
           setErro(null);
-          try { aoEntrar(await entrarPaciente(email.trim(), senha)); }
+          try { aoEntrar(await entrarPaciente(usuario.trim(), senha)); }
           catch (err) { setErro(frase((err as Error).message)); }
           finally { setOcupado(false); }
         }}
       >
         <label className="campo">
-          <span>E-mail</span>
-          <input className="entrada" type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span>Usuário</span>
+          <input className="entrada" type="text" required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={usuario} onChange={(e) => setUsuario(e.target.value)} />
         </label>
         <label className="campo">
           <span>Senha</span>

@@ -36,10 +36,17 @@ export function pegarToken(): string | null {
   return localStorage.getItem(CHAVE);
 }
 
-/** Login da paciente: entra com e-mail e senha e guarda o token dela no aparelho. */
-export async function entrarPaciente(email: string, senha: string): Promise<string> {
-  const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
-  if (error) throw new Error(error.message);
+/** Login da paciente com usuário (ex.: "sheila") ou e-mail, e senha. Guarda o token dela no aparelho. */
+export async function entrarPaciente(usuario: string, senha: string): Promise<string> {
+  if (usuario.includes("@")) {
+    const { error } = await supabase.auth.signInWithPassword({ email: usuario, password: senha });
+    if (error) throw new Error(error.message);
+  } else {
+    const { data, error } = await supabase.functions.invoke("entrar", { body: { usuario, senha } });
+    if (error || !data?.access_token) throw new Error("Invalid login credentials");
+    const r = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+    if (r.error) throw new Error(r.error.message);
+  }
   return tokenDaSessao();
 }
 

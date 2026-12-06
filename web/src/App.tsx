@@ -194,7 +194,7 @@ export default function App() {
   if (doses === null) {
     if (erro && /token inválido/.test(erro))
       return (
-        <Estado pet icone={<Unlink />} titulo="Seu acesso mudou." texto="Entre de novo com o seu e-mail e senha.">
+        <Estado pet icone={<Unlink />} titulo="Seu acesso mudou." texto="Entre de novo com o seu usuário e senha.">
           <Botao onClick={() => { esquecerToken(); setErro(null); setToken(null); }}>Entrar de novo</Botao>
         </Estado>
       );

@@ -5,3 +5,7 @@ verify_jwt = false
 [functions.agente]
 # Autenticada pela chave rmd_live_… do agente (conferida no banco), não por JWT.
 verify_jwt = false
+
+[functions.entrar]
+# Login da paciente por usuário e senha: é chamada antes de existir sessão.
+verify_jwt = false
