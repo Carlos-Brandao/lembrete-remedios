@@ -41,47 +41,96 @@ function jxa(codigo, ...args) {
   return saida.trim() ? JSON.parse(saida) : null;
 }
 
-const JXA_CRIAR = `
+// A lista é criada se ainda não existir. Cada lembrete guarda no corpo "bloco:<nome>" e, na
+// linha seguinte, "dia:<AAAA-MM-DD>" (para não confundir o Café de hoje com o de ontem).
+const JXA_LISTA = `
+function obterLista(app, nome) {
+  const achadas = app.lists.whose({ name: nome })();
+  if (achadas.length) return achadas[0];
+  app.lists.push(app.List({ name: nome }));
+  return app.lists.whose({ name: nome })()[0];
+}
+function corpo(bloco, dia) { return "bloco:" + bloco + "\\ndia:" + dia; }
+function blocoDe(r) { const c = r.body() || ""; return c.startsWith("bloco:") ? c.split("\\n")[0].slice(6) : null; }
+function diaDe(r) { const l = (r.body() || "").split("\\n").find(x => x.startsWith("dia:")); return l ? l.slice(4) : null; }
+`;
+
+const JXA_CRIAR = JXA_LISTA + `
 function run(argv) {
-  const [nomeLista, titulo, bloco] = argv;
+  const [nomeLista, titulo, bloco, dia] = argv;
   const app = Application("Reminders");
-  const lista = app.lists.byName(nomeLista);
+  const lista = obterLista(app, nomeLista);
   // Um lembrete aberto por bloco: o novo substitui o anterior (o iPhone toca de novo).
-  lista.reminders().filter(r => !r.completed() && r.body() === "bloco:" + bloco).forEach(r => app.delete(r));
-  const r = app.Reminder({ name: titulo, body: "bloco:" + bloco, remindMeDate: new Date() });
-  lista.reminders.push(r);
+  lista.reminders().filter(r => !r.completed() && blocoDe(r) === bloco).forEach(r => app.delete(r));
+  lista.reminders.push(app.Reminder({ name: titulo, body: corpo(bloco, dia), remindMeDate: new Date() }));
   return JSON.stringify({ ok: true });
 }`;
 
-const JXA_LER = `
+// Agenda de uma vez os blocos que ainda vão chegar hoje (alarme na hora do bloco): tocam no
+// iPhone dela pelo iCloud mesmo que o Mac esteja dormindo nessa hora.
+const JXA_AGENDAR = JXA_LISTA + `
 function run(argv) {
+  const [nomeLista, json] = argv;
   const app = Application("Reminders");
-  const lista = app.lists.byName(argv[0]);
-  const todos = lista.reminders().filter(r => (r.body() || "").startsWith("bloco:"));
-  return JSON.stringify(todos.map(r => ({ id: r.id(), bloco: r.body().slice(6), concluido: r.completed() })));
+  const lista = obterLista(app, nomeLista);
+  const existentes = lista.reminders().map(r => blocoDe(r) + "|" + diaDe(r));
+  const criados = [];
+  for (const b of JSON.parse(json)) {
+    if (existentes.includes(b.bloco + "|" + b.dia)) continue;
+    lista.reminders.push(app.Reminder({ name: b.titulo, body: corpo(b.bloco, b.dia), remindMeDate: new Date(b.quando) }));
+    criados.push(b.bloco);
+  }
+  return JSON.stringify(criados);
 }`;
 
-const JXA_APAGAR = `
+const JXA_LER = JXA_LISTA + `
 function run(argv) {
   const app = Application("Reminders");
-  const lista = app.lists.byName(argv[0]);
+  const lista = obterLista(app, argv[0]);
+  const todos = lista.reminders().filter(r => blocoDe(r) !== null);
+  return JSON.stringify(todos.map(r => ({ id: r.id(), bloco: blocoDe(r), dia: diaDe(r), concluido: r.completed() })));
+}`;
+
+const JXA_APAGAR = JXA_LISTA + `
+function run(argv) {
+  const app = Application("Reminders");
+  const lista = obterLista(app, argv[0]);
   const ids = argv.slice(1);
   lista.reminders().filter(r => ids.includes(r.id())).forEach(r => app.delete(r));
   return JSON.stringify({ ok: true });
 }`;
 
 const lembretes = {
-  criar: (titulo, bloco) => jxa(JXA_CRIAR, LISTA, titulo, bloco),
+  criar: (titulo, bloco, dia) => jxa(JXA_CRIAR, LISTA, titulo, bloco, dia),
+  agendar: (blocos) => (blocos.length ? jxa(JXA_AGENDAR, LISTA, JSON.stringify(blocos)) : []),
   ler: () => jxa(JXA_LER, LISTA) ?? [],
   apagar: (ids) => ids.length && jxa(JXA_APAGAR, LISTA, ...ids),
 };
+
+// Fuso dela (America/Fortaleza, sem horário de verão). A hora do bloco vira o instante certo
+// mesmo que o Mac esteja em outro fuso.
+const FUSO = process.env.REMEDIOS_FUSO || "-03:00";
+const minutos = (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + m; };
+
+/** Blocos de hoje que ainda vão chegar e têm remédio faltando → lembrete com alarme na hora. */
+export function blocosParaAgendar(dia) {
+  const agora = minutos(dia.agora);
+  return (dia.blocos || [])
+    .filter((b) => minutos(b.hora) > agora && b.remedios.some((r) => r.estado === "falta"))
+    .map((b) => ({
+      bloco: b.bloco,
+      dia: dia.dia,
+      quando: `${dia.dia}T${b.hora}:00${FUSO}`,
+      titulo: `💊 ${b.hora} · ${b.bloco}: ` + b.remedios.filter((r) => r.estado === "falta").map((r) => r.nome).join(", "),
+    }));
+}
 
 // ---- Ciclo da rotina ----
 // 1. Lembrete concluído no iPhone dela = "tomei" daquele bloco.
 // 2. Lembretes de blocos que já não têm nada faltando são apagados.
 // 3. Mensagens novas viram lembrete (alarme no iPhone) e voltam para o agente mandar no chat (o WhatsApp é da ponte na VPS).
 async function ciclo() {
-  const feito = { marcados_pelo_lembretes: [], lembretes_criados: [], mensagens: [], erros: [] };
+  const feito = { marcados_pelo_lembretes: [], lembretes_criados: [], lembretes_agendados: [], mensagens: [], erros: [] };
   let doLembretes = [];
   try {
     doLembretes = lembretes.ler();
@@ -89,22 +138,32 @@ async function ciclo() {
     feito.erros.push(`Lembretes: ${e.message}`);
   }
 
-  const concluidos = doLembretes.filter((r) => r.concluido);
+  const { dados: antes } = await api("GET", "/dia");
+  // Só vale o lembrete de hoje (ou antigo, sem dia): concluir o de ontem não marca o bloco de hoje.
+  const concluidos = doLembretes.filter((r) => r.concluido && (!r.dia || r.dia === antes.dia));
   for (const r of concluidos) {
     const { status, dados } = await api("POST", "/tomei-bloco", { bloco: r.bloco });
     if (status < 300 && dados.marcadas?.length) feito.marcados_pelo_lembretes.push({ bloco: r.bloco, marcadas: dados.marcadas });
   }
 
-  const { dados: dia } = await api("GET", "/dia");
+  const { dados: dia } = concluidos.length ? await api("GET", "/dia") : { dados: antes };
   const comFalta = new Set((dia.blocos || []).filter((b) => b.remedios.some((x) => x.estado === "falta")).map((b) => b.bloco));
-  const apagar = doLembretes.filter((r) => r.concluido || !comFalta.has(r.bloco)).map((r) => r.id);
+  const apagar = doLembretes
+    .filter((r) => r.concluido || !comFalta.has(r.bloco) || (r.dia && r.dia !== dia.dia))
+    .map((r) => r.id);
   try { lembretes.apagar(apagar); } catch (e) { feito.erros.push(`Lembretes: ${e.message}`); }
+
+  try {
+    feito.lembretes_agendados = lembretes.agendar(blocosParaAgendar(dia)) ?? [];
+  } catch (e) {
+    feito.erros.push(`Lembretes: ${e.message}`);
+  }
 
   const { dados: eventos } = await api("GET", "/eventos");
   for (const e of eventos || []) {
     if (e.tipo === "lembrete" || e.tipo === "teste") {
       try {
-        lembretes.criar(e.texto, e.bloco || "teste");
+        lembretes.criar(e.texto, e.bloco || "teste", dia.dia);
         feito.lembretes_criados.push(e.bloco || "teste");
       } catch (err) {
         feito.erros.push(`Lembretes: ${err.message}`);

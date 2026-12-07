@@ -21,6 +21,7 @@ Variáveis de ambiente da skill:
 - `REMEDIOS_API_KEY`: a chave `rmd_live_…` gerada na área do cuidador (tela OpenBot). Ela aparece uma única vez.
 - `REMEDIOS_API_URL`: o endereço mostrado na mesma tela (termina em `/functions/v1/agente`).
 - `REMEDIOS_LISTA`: a lista do app Lembretes compartilhada com o iCloud dela. O padrão é `Remédios`.
+  Se a lista não existir, o `ciclo` cria. Depois, compartilhe essa lista com o iCloud dela no app Lembretes do Mac.
 
 Rotina **"Lembrar remédios"**: a cada **1 minuto**, rode:
 
@@ -28,10 +29,11 @@ Rotina **"Lembrar remédios"**: a cada **1 minuto**, rode:
 node remedios.mjs ciclo
 ```
 
-O comando faz três coisas:
+O comando faz quatro coisas:
 1. Lembrete marcado como concluído no iPhone dela vira "tomei" daquele bloco.
 2. Apaga os lembretes de blocos que não têm mais nada faltando.
-3. Cria o alarme no Lembretes para cada aviso novo e devolve as `mensagens` para você mandar.
+3. Agenda no Lembretes um lembrete com alarme para cada bloco de hoje que ainda vai chegar (na hora do bloco).
+4. Cria o alarme no Lembretes para cada aviso novo e devolve as `mensagens` para você mandar.
 
 ## O que fazer com o resultado do `ciclo`
 
