@@ -11,7 +11,8 @@ App web simples (PWA) para **lembrar a hora do remédio**, feito para o iPhone d
   - já foi adiado uma vez;
   - o mesmo remédio já está no próximo bloco.
 - **Cuidador** (`/cuidador`, login por e-mail): cadastra blocos e remédios e liga o OpenBot.
-- **OpenBot** (no Mac): cria o alarme no app **Lembretes**, que sincroniza com o iPhone dela, e manda WhatsApp quando ela demora.
+- **OpenBot** (no Mac): cria o alarme no app **Lembretes**, que sincroniza com o iPhone dela.
+- **WhatsApp** (na VPS, chip dela): uma Evolution API própria e uma ponte mandam os avisos e marcam quando ela responde "tomei". Veja `vps/README.md`.
   Ela também pode responder "tomei" no chat. Se o OpenBot cair, o app volta a mandar o push sozinho.
 
 ```
@@ -22,6 +23,7 @@ supabase/seed-mae.sql  rotina da mãe: AJUSTE horários e dias antes de rodar
 supabase/tests/        testes de banco em Postgres local (rodar.sh)
 web/                   app React: telas dela (/) e do cuidador (/cuidador)
 openbot-skill/         skill "remedios" do OpenBot (SKILL.md + remedios.mjs)
+vps/                   WhatsApp: Evolution API própria + ponte, com instaladores e systemd
 docs/entregavel-remedios/  especificação (ENTREGA.md, MOTION.md, telas, PLANO-FASE2.md)
 ```
 
@@ -83,7 +85,7 @@ O caminho principal é por **busca**: a skill pergunta à API a cada minuto se h
 3. Baixe a skill (`/openbot-skill-remedios.zip`, o botão na mesma tela) e instale no OpenBot. Defina:
    `REMEDIOS_API_KEY`, `REMEDIOS_API_URL` e, se a lista tiver outro nome, `REMEDIOS_LISTA`.
 4. Crie no OpenBot a rotina "Lembrar remédios" a cada 1 minuto, rodando `node remedios.mjs ciclo` (está no `SKILL.md`).
-   Ligue o WhatsApp dela no OpenBot: a skill manda WhatsApp a partir do 3º aviso e quando os remédios passam de bloco.
+   O WhatsApp não é mais do OpenBot: ele sai da VPS, com chave própria (veja `vps/README.md`).
 5. Na primeira vez, o macOS pede para o Node controlar o Lembretes: **permita**.
 6. Toque em **Enviar teste** na tela OpenBot. Deve aparecer o lembrete no iPhone dela em até 1 minuto.
 

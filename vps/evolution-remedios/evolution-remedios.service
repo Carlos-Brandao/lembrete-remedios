@@ -1,0 +1,30 @@
+# Evolution API só dos Remédios (instância "remedios", chip da mãe). Separada da do Mordomo:
+# usuário, pasta, banco, porta e chave próprios. Escuta só em 127.0.0.1:8793.
+[Unit]
+Description=Evolution API - Remedios da mae
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=evolution-remedios
+Group=evolution-remedios
+WorkingDirectory=/opt/evolution-remedios/app
+EnvironmentFile=/etc/evolution-remedios.env
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--require=/opt/evolution-remedios/so-local.cjs
+# O instalador troca esta linha pela mesma do evolution.service do Mordomo, com os caminhos daqui.
+ExecStart=/opt/evolution-remedios/node/bin/node dist/main.js
+Restart=always
+RestartSec=5
+MemoryHigh=350M
+MemoryMax=500M
+CPUWeight=30
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/evolution-remedios
+
+[Install]
+WantedBy=multi-user.target

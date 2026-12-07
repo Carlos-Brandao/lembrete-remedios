@@ -123,6 +123,8 @@ export type StatusOpenBot = {
   webhook_url: string | null;
   ultimo_contato_em: string | null;
   ultimo_erro: { em: string; erro: string } | null;
+  /** Chaves ativas: "alarme" = Mac (Lembretes); "whatsapp" = ponte na VPS. */
+  chaves?: { papel: "alarme" | "whatsapp"; nome: string; prefixo: string; criada_em: string; ultimo_uso_em: string | null }[];
   atividade: (
     | { tipo: "marcou"; em: string; bloco: string; marcadas: number; total: number }
     | { tipo: "avisos"; em: string; de: string; bloco: string; quantos: number; canal: string | null }
@@ -158,6 +160,8 @@ export const cuidador = {
   statusOpenBot: () => rpc<StatusOpenBot>("status_openbot", {}),
   criarChave: () => rpc<string>("criar_chave_agente", {}),
   revogarChave: () => rpc<void>("revogar_chave_agente", {}),
+  criarChaveWhatsApp: () => rpc<string>("criar_chave_agente", { p_papel: "whatsapp" }),
+  revogarChaveWhatsApp: () => rpc<void>("revogar_chave_agente", { p_papel: "whatsapp" }),
   salvarWebhook: (url: string | null) => rpc<void>("salvar_openbot", { p_webhook_url: url }),
   enviarTeste: () => rpc<void>("enviar_teste_openbot", {}),
 };

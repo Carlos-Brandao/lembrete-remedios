@@ -2,7 +2,7 @@
 // (GET /eventos) de tempos em tempos; o webhook da rotina é opcional.
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowDownToLine, ArrowLeftRight, Bell, Check, Copy, Download, KeyRound, Repeat, Send, Smartphone, Unplug,
+  ArrowDownToLine, ArrowLeftRight, Bell, Check, Copy, Download, KeyRound, MessageCircle, Repeat, Send, Smartphone, Unplug,
 } from "lucide-react";
 import { cuidador, type StatusOpenBot } from "../lib/api";
 import { Botao, LogoPet } from "../componentes/base";
@@ -22,6 +22,62 @@ function Trio() {
       <ArrowLeftRight style={{ color: "var(--tinta-suave)" }} />
       <span className="cartao" style={{ width: 64, height: 64, display: "grid", placeItems: "center" }}><Smartphone /></span>
     </div>
+  );
+}
+
+// WhatsApp do chip dela: a ponte na VPS busca os avisos com a própria chave (papel "whatsapp")
+// e marca quando ela responde. Independe do Mac.
+function CartaoWhatsApp({ s, ocupado, acao, copiar }: {
+  s: StatusOpenBot; ocupado: boolean;
+  acao: (f: () => Promise<unknown>, msg: string) => Promise<void>; copiar: (t: string) => void;
+}) {
+  const [nova, setNova] = useState<string | null>(null);
+  const k = s.chaves?.find((c) => c.papel === "whatsapp");
+  const ativo = !!k?.ultimo_uso_em && Date.now() - new Date(k.ultimo_uso_em).getTime() < 5 * 60_000;
+  const gerar = () => acao(async () => setNova(await cuidador.criarChaveWhatsApp()), "Chave do WhatsApp criada");
+  return (
+    <>
+      <p className="secao">WhatsApp do chip dela</p>
+      <section className="cartao cuid-cartao">
+        <div className="cuid-linha" style={{ alignItems: "flex-start" }}>
+          <span className="passo-num" style={{ background: "#e3f6e8", color: "#1f7a3a" }}><MessageCircle size={18} /></span>
+          <span>
+            <span className="cuid-nome" style={{ display: "block", fontSize: 17 }}>
+              {!k ? "Não ligado" : ativo ? "Ligado" : k.ultimo_uso_em ? "Sem contato" : "Chave criada, esperando a VPS"}
+            </span>
+            <span className="cuid-sub">
+              {k?.ultimo_uso_em
+                ? `Último contato às ${hora(k.ultimo_uso_em)}. `
+                : ""}
+              Roda na VPS, junto com a Evolution API do chip. Manda os avisos por WhatsApp e marca quando ela responde “tomei”.
+            </span>
+          </span>
+        </div>
+        {nova ? (
+          <>
+            <div className="chave"><span>{nova}</span>
+              <button type="button" className="link" style={{ fontSize: 15 }} onClick={() => copiar(nova)}><Copy /> Copiar</button></div>
+            <p className="aux">
+              Copie agora: a chave inteira só aparece esta vez. Na VPS, cole em REMEDIOS_API_KEY
+              (sudoedit /etc/ponte-remedios.env), junto com o endereço abaixo em REMEDIOS_API_URL.
+            </p>
+            <div className="chave"><span>{URL_AGENTE}</span>
+              <button type="button" className="link" style={{ fontSize: 15 }} onClick={() => copiar(URL_AGENTE)}><Copy /> Copiar</button></div>
+          </>
+        ) : k ? (
+          <div className="chave"><span>{k.prefixo}</span>
+            <button type="button" className="link" style={{ fontSize: 15 }} disabled={ocupado}
+              onClick={() => confirm("Gerar uma chave nova para o WhatsApp? A atual para de funcionar.") && gerar()}>Trocar</button></div>
+        ) : (
+          <Botao variante="secundario" icone={<KeyRound />} disabled={ocupado} onClick={gerar}>Gerar chave do WhatsApp</Botao>
+        )}
+        {k && !nova && (
+          <button type="button" className="link" disabled={ocupado}
+            onClick={() => confirm("Desligar o WhatsApp? A chave da VPS para de funcionar na hora.") &&
+              acao(cuidador.revogarChaveWhatsApp, "WhatsApp desligado")}>Desligar WhatsApp</button>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -88,8 +144,8 @@ export function TelaOpenBot({ avisar }: { avisar: (t: string) => void }) {
           })}
         </section>
         <p className="aux">
-          O aviso pelo OpenBot (Lembretes do iPhone dela e WhatsApp) só sai com o Mac ligado e o OpenBot aberto.
-          Se ele ficar 10 minutos sem buscar mensagens, o app manda por push.
+          O alarme do Lembretes só sai com o Mac ligado e o OpenBot aberto. Se ele ficar 10 minutos sem buscar
+          mensagens, o app manda por push. O WhatsApp vem da VPS e não depende do Mac.
         </p>
 
         <p className="secao">O que o agente pode fazer</p>
@@ -128,10 +184,12 @@ export function TelaOpenBot({ avisar }: { avisar: (t: string) => void }) {
           ))}
         </section>
 
+        <CartaoWhatsApp s={s} ocupado={ocupado} acao={acao} copiar={copiar} />
+
         {teste}
         <Botao variante="secundario" icone={<KeyRound />} onClick={() => setConfigurando(true)}>Ver configuração</Botao>
         <Botao variante="secundario" icone={<Unplug />} disabled={ocupado}
-          onClick={() => confirm("Desconectar o OpenBot? A chave deixa de funcionar na hora.") &&
+          onClick={() => confirm("Desconectar o OpenBot do Mac? A chave dele deixa de funcionar na hora. O WhatsApp continua.") &&
             acao(cuidador.revogarChave, "OpenBot desconectado")}>
           Desconectar OpenBot
         </Botao>
@@ -148,8 +206,8 @@ export function TelaOpenBot({ avisar }: { avisar: (t: string) => void }) {
       <Trio />
       <h1>OpenBot no celular dela</h1>
       <p className="aux" style={{ fontSize: 16 }}>
-        O agente roda no seu Mac: na hora do bloco ele cria o alarme no app Lembretes do iPhone dela
-        (e manda WhatsApp se ela não marcar), e marca quando ela responde “tomei”.
+        O agente roda no seu Mac: na hora do bloco ele cria o alarme no app Lembretes do iPhone dela, e marca
+        quando ela conclui o lembrete. O WhatsApp do chip dela é ligado à parte, mais abaixo.
       </p>
 
       <section className="cartao cuid-cartao">
@@ -210,6 +268,8 @@ export function TelaOpenBot({ avisar }: { avisar: (t: string) => void }) {
             </span></span>
         </div>
       </section>
+
+      <CartaoWhatsApp s={s} ocupado={ocupado} acao={acao} copiar={copiar} />
 
       {teste}
       {configurando && <Botao variante="secundario" onClick={() => { setConfigurando(false); setChaveNova(null); }}>Voltar ao status</Botao>}

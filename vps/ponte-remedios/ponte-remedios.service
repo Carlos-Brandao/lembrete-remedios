@@ -1,0 +1,23 @@
+# Ponte WhatsApp ⇄ app Remédios. Só sai para o Supabase; escuta só em 127.0.0.1:8794 (webhook da Evolution).
+[Unit]
+Description=Ponte WhatsApp - Remedios da mae
+After=network-online.target evolution-remedios.service
+Wants=network-online.target
+
+[Service]
+User=ponte-remedios
+Group=ponte-remedios
+EnvironmentFile=/etc/ponte-remedios.env
+ExecStart=/opt/evolution-remedios/node/bin/node /opt/ponte-remedios/ponte.mjs
+Restart=always
+RestartSec=5
+MemoryMax=120M
+CPUWeight=20
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

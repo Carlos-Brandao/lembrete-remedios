@@ -79,7 +79,7 @@ const lembretes = {
 // ---- Ciclo da rotina ----
 // 1. Lembrete concluído no iPhone dela = "tomei" daquele bloco.
 // 2. Lembretes de blocos que já não têm nada faltando são apagados.
-// 3. Mensagens novas viram lembrete (alarme no iPhone) e voltam para o agente mandar no chat/WhatsApp.
+// 3. Mensagens novas viram lembrete (alarme no iPhone) e voltam para o agente mandar no chat (o WhatsApp é da ponte na VPS).
 async function ciclo() {
   const feito = { marcados_pelo_lembretes: [], lembretes_criados: [], mensagens: [], erros: [] };
   let doLembretes = [];
@@ -115,8 +115,6 @@ async function ciclo() {
       bloco: e.bloco,
       aviso: e.aviso_n,
       texto: e.texto,
-      // WhatsApp a partir do 3º aviso do bloco (10 min sem marcar) e nas passagens.
-      tambem_whatsapp: e.tipo === "passou_para_proximo" || (e.tipo === "lembrete" && (e.aviso_n ?? 0) >= 3),
     });
   }
   sair(feito);

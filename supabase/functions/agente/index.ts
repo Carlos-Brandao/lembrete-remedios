@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
 
   const { data: auth, error: erroAuth } = await db.rpc("agente_autenticar", { p_chave: chave });
   if (erroAuth) return json({ erro: erroAuth.message }, 500);
-  const conta = (auth as { paciente_id: string; permissoes: Permissoes }[] | null)?.[0];
+  const conta = (auth as { paciente_id: string; permissoes: Permissoes; chave_id: string; papel: string }[] | null)?.[0];
   if (!conta) return json({ erro: "chave inválida ou revogada" }, 401);
 
   const rota = new URL(req.url).pathname.replace(/^.*\/agente/, "") || "/";
@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   }
   if (req.method === "GET" && rota === "/eventos") {
     if (!pode("ver_dia")) return json({ erro: "sem permissão" }, 403);
-    return chamar("agente_eventos", {});
+    return chamar("agente_eventos", { p_chave: conta.chave_id });
   }
   if (req.method === "POST" && ["/tomei", "/tomei-bloco", "/nao-tomei"].includes(rota)) {
     if (!pode("marcar")) return json({ erro: "sem permissão" }, 403);

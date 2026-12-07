@@ -1,6 +1,6 @@
 ---
 name: remedios
-description: Lembra a mãe do Carlos de tomar os remédios (alarme no app Lembretes do iPhone dela, chat e WhatsApp) e marca no app Remédios quando ela diz que tomou. Use quando chegar a rotina "Lembrar remédios" ou quando ela escrever sobre remédio ("tomei", "não tomei", "tomei a vitamina").
+description: Lembra a mãe do Carlos de tomar os remédios (alarme no app Lembretes do iPhone dela e chat; o WhatsApp é de outra ponte, na VPS) e marca no app Remédios quando ela diz que tomou. Use quando chegar a rotina "Lembrar remédios" ou quando ela escrever sobre remédio ("tomei", "não tomei", "tomei a vitamina").
 ---
 
 # Remédios da mãe
@@ -37,7 +37,7 @@ O comando faz três coisas:
 
 Para cada item de `mensagens`:
 - Mande o `texto` **exatamente como veio** no chat dela.
-- Se `tambem_whatsapp` for `true`, mande o mesmo `texto` também no **WhatsApp** dela.
+- **Não** mande WhatsApp: o WhatsApp dela sai de outro lugar (a ponte na VPS, com o chip dela), com a própria cópia dos avisos.
 
 Se vier `marcados_pelo_lembretes`, mande no chat "Pronto, marquei {bloco} ✓".
 
@@ -61,7 +61,7 @@ Se vier algo em `erros`, avise o Carlos, e não ela.
 
 ```json
 { "tipo": "lembrete", "bloco": "Café da manhã", "aviso": 2,
-  "texto": "☕ Ainda falta o Café da manhã: 5 remédios. Já tomou?", "tambem_whatsapp": false }
+  "texto": "☕ Ainda falta o Café da manhã: 5 remédios. Já tomou?" }
 ```
 
 `tipo` pode ser:
