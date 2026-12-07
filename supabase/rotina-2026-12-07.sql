@@ -67,8 +67,10 @@ begin
   insert into remedio_horarios (remedio_id, horario_id) select r.id, b from _r r, unnest(r.blocos) b;
 
   -- 3. Hoje
+  -- Toda dose de hoje ainda é da rotina antiga: some o que não foi tomado (pendente ou "esquecida",
+  -- que era da lista provisória, antes de ela usar o app). O que ela marcou como tomado fica.
   delete from doses where paciente_id = p and dia = dia_local((select x from pacientes x where x.id = p))
-    and status = 'pendente';
+    and status <> 'tomada';
   insert into dias_gerados values (p, dia_local((select x from pacientes x where x.id = p))) on conflict do nothing;
   perform gerar_doses(p, dia_local((select x from pacientes x where x.id = p)), '10:30');
 
