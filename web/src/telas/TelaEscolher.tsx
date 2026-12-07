@@ -1,12 +1,14 @@
 import { rotuloAdiado } from "../lib/dia";
 import { useState } from "react";
-import { Check, ChevronLeft, CircleCheck, Hand } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, CircleCheck, CircleX, Hand } from "lucide-react";
 import type { Dose } from "../lib/api";
 import { faltando, horaCurta, type Bloco } from "../lib/dia";
 import { BolinhaBloco, Botao } from "../componentes/base";
 
 type Props = {
   bloco: Bloco;
+  /** Doses deste bloco que passaram para um bloco seguinte (aparecem lá; aqui só o aviso). */
+  passadas?: Dose[];
   /** Marca as doses; devolve os nomes das que falharam (vazio = tudo certo). */
   onConfirmar: (doses: Dose[]) => Promise<string[]>;
   onTomarDepois: (d: Dose) => Promise<void>;
@@ -14,9 +16,10 @@ type Props = {
 };
 
 /** Tela 02: tudo começa marcado; ela desmarca o que NÃO tomou. */
-export function TelaEscolher({ bloco, onConfirmar, onTomarDepois, onVoltar }: Props) {
+export function TelaEscolher({ bloco, passadas = [], onConfirmar, onTomarDepois, onVoltar }: Props) {
   const falta = faltando(bloco);
   const tomadas = bloco.doses.filter((d) => d.status === "tomada");
+  const esquecidas = bloco.doses.filter((d) => d.status === "esquecida");
   const [desmarcadas, setDesmarcadas] = useState<Set<string>>(new Set());
   const [ocupado, setOcupado] = useState(false);
   const [saindo, setSaindo] = useState<string | null>(null);
@@ -105,8 +108,22 @@ export function TelaEscolher({ bloco, onConfirmar, onTomarDepois, onVoltar }: Pr
 
       {tomadas.map((d) => (
         <div key={d.dose_id} className="cartao ja-tomado">
-          {d.remedio}
+          <NomeDose d={d} />
           <span><CircleCheck /> Tomado</span>
+        </div>
+      ))}
+
+      {esquecidas.map((d) => (
+        <div key={d.dose_id} className="cartao ja-tomado ja-tomado--nao">
+          <NomeDose d={d} />
+          <span><CircleX /> Não tomado</span>
+        </div>
+      ))}
+
+      {passadas.map((d) => (
+        <div key={d.dose_id} className="cartao ja-tomado ja-tomado--passou">
+          <NomeDose d={d} />
+          <span><ArrowRight /> Foi para {d.horario}</span>
         </div>
       ))}
 
@@ -120,5 +137,14 @@ export function TelaEscolher({ bloco, onConfirmar, onTomarDepois, onVoltar }: Pr
         <Botao variante="secundario" icone={<ChevronLeft />} onClick={onVoltar}>Voltar</Botao>
       )}
     </main>
+  );
+}
+
+function NomeDose({ d }: { d: Dose }) {
+  return (
+    <span className="ja-tomado__nome">
+      {d.remedio}
+      <small>{d.dose}</small>
+    </span>
   );
 }

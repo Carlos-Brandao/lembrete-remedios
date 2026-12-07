@@ -249,8 +249,12 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 14px 18px; font-size: 24px; font-weight: 700;
 }
-.ja-tomado span { color: var(--ok); display: flex; align-items: center; gap: 6px; font-size: 21px; }
+.ja-tomado > span:last-child { color: var(--ok); display: flex; align-items: center; gap: 6px; font-size: 21px; }
 .ja-tomado svg { width: 26px; height: 26px; }
+.ja-tomado__nome { display: flex; flex-direction: column; }
+.ja-tomado__nome small { font-size: 19px; font-weight: 400; color: var(--tinta-suave); }
+.ja-tomado.ja-tomado--nao > span:last-child { color: var(--nao); }
+.ja-tomado.ja-tomado--passou > span:last-child { color: var(--tinta-suave); text-align: right; }
 
 /* ---------- Resumo ---------- */
 .resumo h1 { font-size: 34px; font-weight: 700; }

@@ -223,6 +223,7 @@ export default function App() {
       <TelaEscolher
         key={blocoNav.horario_id}
         bloco={blocoNav}
+        passadas={doses.filter((d) => d.adiada && d.adiado_de === blocoNav.horario)}
         onConfirmar={(ds) => confirmarEscolha(blocoNav, ds)}
         onTomarDepois={tomarDepois}
         onVoltar={() => setNav({ tela: "hoje" })}
