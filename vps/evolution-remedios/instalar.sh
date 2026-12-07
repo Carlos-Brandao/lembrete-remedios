@@ -99,7 +99,8 @@ sudo -u "$USUARIO" -H bash -c "
   export PATH=$DESTINO/node/bin:\$PATH
   set -a; source <(cat $ENVF); set +a
   cd $DESTINO/app
-  npm ci --omit=dev --no-audit --no-fund
+  npm ci --omit=dev --ignore-scripts --no-audit --no-fund   # sem o prepare (husky), como no Mordomo
+  npm rebuild sharp
   npm run db:generate
   npm run db:deploy
 " < /dev/null
