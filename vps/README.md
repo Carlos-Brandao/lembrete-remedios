@@ -10,9 +10,13 @@ App Remédios (Supabase)  ◀── a VPS só SAI para a internet ───  pon
                                                      evolution-remedios (127.0.0.1:8793) ⇄ WhatsApp (chip)
 ```
 
-- A cada minuto a ponte busca os avisos novos (`GET /eventos`, com a chave de papel **whatsapp**) e manda pelo chip.
-  Por padrão vão por WhatsApp o 1º, 3º, 6º, 9º e 12º lembrete de cada bloco, a passagem para o próximo bloco e o teste.
-  O Lembretes do iPhone, ligado no Mac, continua tocando em todos.
+- **Cadência do WhatsApp:** a cada minuto a ponte olha o dia dela (`GET /dia`, com a chave de papel **whatsapp**).
+  - Para cada bloco com remédio faltando, manda a 1ª mensagem **5 minutos antes** da hora, com a lista.
+  - Repete **de 3 em 3 minutos** enquanto faltar, por até 1 hora depois da hora. Aí o app passa o que faltou para o próximo bloco.
+  - **Para na hora** em que ela marca "Tomei todos" no app ou responde "tomei": a checagem seguinte já não vê falta.
+  - Tudo isso é ajustável no `/etc/ponte-remedios.env` (`WHATSAPP_ANTECEDENCIA_MIN`, `WHATSAPP_INTERVALO_MIN`, `WHATSAPP_JANELA_MIN`).
+- A ponte também busca os eventos do app (`GET /eventos`) e manda a passagem para o próximo bloco e o aviso de teste.
+- O Lembretes do iPhone, ligado no Mac, segue a cadência do app: na hora e de 5 em 5 minutos.
 - Quando ela responde, a Evolution chama a ponte, e a ponte marca no app.
   - "tomei", "ok", "pronto" ou 👍 marcam o bloco de agora inteiro.
   - "tomei a vitamina" marca só um remédio. Se o nome servir para mais de um, a ponte pergunta qual, com números.
@@ -77,4 +81,4 @@ sudo systemctl restart ponte-remedios evolution-remedios
 
 - **WhatsApp desconectou** (o chip saiu dos aparelhos conectados): rode `sudo ./criar-instancia.sh` de novo e leia o QR.
 - **Trocar a chave do app:** gere outra na área do cuidador, troque em `/etc/ponte-remedios.env` e reinicie a ponte.
-- **Mudar quais lembretes vão por WhatsApp:** `WHATSAPP_AVISOS` em `/etc/ponte-remedios.env`. O padrão é `1,3,6,9,12`.
+- **Mudar a cadência:** `WHATSAPP_ANTECEDENCIA_MIN`, `WHATSAPP_INTERVALO_MIN` e `WHATSAPP_JANELA_MIN` em `/etc/ponte-remedios.env`, depois `sudo systemctl restart ponte-remedios`.

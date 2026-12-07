@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Ponte WhatsApp ⇄ app Remédios, rodando na VPS ao lado da Evolution API "remedios".
 //
-//  1. A cada POLL_SEGUNDOS busca avisos novos no app (GET /eventos, chave com papel "whatsapp")
-//     e manda pelo WhatsApp do chip da mãe (Evolution em 127.0.0.1).
+//  1. Cadência própria do WhatsApp: a cada minuto olha o dia dela (GET /dia) e, para cada bloco
+//     com remédio faltando, manda a 1ª mensagem ANTECEDENCIA min antes da hora e repete a cada
+//     INTERVALO min enquanto faltar (até JANELA min depois da hora, quando o app passa o que
+//     faltou para o próximo bloco). Parou de faltar (ela marcou no app ou respondeu "tomei")
+//     → para na hora: a próxima checagem já não vê falta.
+//     Também busca os eventos do app (GET /eventos) para mandar a passagem de bloco e o teste.
 //  2. Recebe as mensagens dela pelo webhook local da Evolution (MESSAGES_UPSERT) e marca no app:
 //     "tomei" → bloco atual inteiro; "tomei a vitamina" → só ela; "não tomei" → passa para o
 //     próximo bloco; "o que falta?" → lista. Nome ambíguo → pergunta qual, com números.
@@ -25,8 +29,12 @@ const NUMERO_MAE = env("NUMERO_MAE").replace(/\D/g, "");
 const PORTA = Number(env("PORTA", "8794"));
 const SEGREDO = env("WEBHOOK_SEGREDO");
 const POLL = Number(env("POLL_SEGUNDOS", "60")) * 1000;
-// Quais lembretes do bloco vão também por WhatsApp (o Lembretes do iPhone toca em todos).
-const AVISOS = new Set(env("WHATSAPP_AVISOS", "1,3,6,9,12").split(",").map((n) => Number(n.trim())));
+// Cadência do WhatsApp (minutos). Os lembretes do Lembretes/push seguem a do app (5 em 5).
+const ANTECEDENCIA = Number(env("WHATSAPP_ANTECEDENCIA_MIN", "5"));
+const INTERVALO = Number(env("WHATSAPP_INTERVALO_MIN", "3"));
+const JANELA = Number(env("WHATSAPP_JANELA_MIN", "60"));
+// Lembretes do app que também vão por WhatsApp (por número do aviso). Vazio: só a cadência acima.
+const AVISOS = new Set((process.env.WHATSAPP_AVISOS ?? "").split(",").map((n) => n.trim()).filter(Boolean).map(Number));
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -60,6 +68,53 @@ export function textoDoAviso(e) {
   if (e.tipo === "passou_para_proximo") return e.texto;
   if (e.tipo === "lembrete" && AVISOS.has(e.aviso_n ?? 1)) return e.texto + DICA;
   return null; // lembrete intermediário: só o alarme do Lembretes/push
+}
+
+// ---- Cadência própria: antes da hora e de INTERVALO em INTERVALO min enquanto faltar ----
+const minutos = (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + m; };
+const enviadoEm = new Map(); // "dia|bloco" → { ms, n }
+export function mensagensDaCadencia(dia, agoraMs = Date.now()) {
+  const agora = minutos(dia.agora);
+  const saida = [];
+  for (const b of dia.blocos ?? []) {
+    const faltam = (b.remedios ?? []).filter((r) => r.estado === "falta");
+    const chave = `${dia.dia}|${b.bloco}`;
+    if (!faltam.length) { enviadoEm.delete(chave); continue; }
+    const hora = minutos(b.hora);
+    if (agora < hora - ANTECEDENCIA || agora > hora + JANELA) continue;
+    const ult = enviadoEm.get(chave);
+    if (ult && agoraMs - ult.ms < INTERVALO * 60_000 - 5_000) continue;
+    const n = (ult?.n ?? 0) + 1;
+    enviadoEm.set(chave, { ms: agoraMs, n });
+    const nomes = faltam.map((r) => r.nome);
+    const texto = n === 1 && agora < hora
+      ? `💊 Daqui a pouco, às ${b.hora}: ${b.bloco}\n` + faltam.map((r) => `• ${r.nome}: ${r.dose}${r.instrucao ? ` (${r.instrucao})` : ""}`).join("\n")
+      : n === 1
+        ? `💊 Hora d${artigo(b.bloco)}: ${lista(nomes)}. Já tomou?`
+        : `💊 Ainda falta${faltam.length > 1 ? "m" : ""} ${faltam.length > 1 ? `${faltam.length} remédios` : nomes[0]} d${artigo(b.bloco)}. Já tomou?`;
+    saida.push({ bloco: b.bloco, n, texto: texto + DICA });
+  }
+  // esquece blocos de outros dias
+  for (const k of enviadoEm.keys()) if (!k.startsWith(`${dia.dia}|`)) enviadoEm.delete(k);
+  return saida;
+}
+
+let cadenciando = false;
+async function cadencia() {
+  if (cadenciando) return;
+  cadenciando = true;
+  try {
+    const { status, dados } = await api("GET", "/dia");
+    if (status !== 200) { log("dia: HTTP", status, dados?.erro ?? ""); return; }
+    for (const m of mensagensDaCadencia(dados)) {
+      try { await enviar(NUMERO_MAE, m.texto); log("enviado: cadência", m.bloco, m.n); }
+      catch (err) { log("falha ao enviar:", err.message); }
+    }
+  } catch (err) {
+    log("dia: erro", err.message);
+  } finally {
+    cadenciando = false;
+  }
 }
 
 let buscando = false;
@@ -247,9 +302,11 @@ export function iniciar() {
       tratarWebhook(corpo).catch((e) => log("webhook:", e.message));
     });
   });
-  srv.listen(PORTA, "127.0.0.1", () => log(`ponte ouvindo em 127.0.0.1:${PORTA}; avisos WhatsApp: ${[...AVISOS].join(",")}`));
-  buscarAvisos();
-  setInterval(buscarAvisos, POLL);
+  srv.listen(PORTA, "127.0.0.1", () =>
+    log(`ponte ouvindo em 127.0.0.1:${PORTA}; WhatsApp ${ANTECEDENCIA} min antes, de ${INTERVALO} em ${INTERVALO} min`));
+  const ciclo = async () => { await buscarAvisos(); await cadencia(); };
+  ciclo();
+  setInterval(ciclo, POLL);
   return srv;
 }
 

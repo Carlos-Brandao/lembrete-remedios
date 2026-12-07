@@ -24,8 +24,10 @@ REMEDIOS_API_URL=
 REMEDIOS_API_KEY=
 # Número do WhatsApp DELA (quem recebe os avisos e responde "tomei"), com DDI e DDD. Ex.: 5585999999999
 NUMERO_MAE=
-# Quais lembretes de cada bloco vão também por WhatsApp (1 = na hora; depois a cada 5 min até 12)
-WHATSAPP_AVISOS=1,3,6,9,12
+# Cadência do WhatsApp (minutos): 1ª mensagem antes da hora, repete enquanto faltar, até a janela
+WHATSAPP_ANTECEDENCIA_MIN=5
+WHATSAPP_INTERVALO_MIN=3
+WHATSAPP_JANELA_MIN=60
 # --- preenchido pelo instalador; não precisa mexer ---
 EVOLUTION_URL=http://127.0.0.1:8793
 EVOLUTION_INSTANCIA=remedios
