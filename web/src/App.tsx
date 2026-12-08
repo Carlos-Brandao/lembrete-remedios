@@ -175,6 +175,18 @@ export default function App() {
     return [];
   }
 
+  async function tomeiAtrasado(d: Dose) {
+    if (!token) return;
+    try {
+      await api.tomeiAtrasado(token, d.dose_id);
+      mostrarAviso(`Pronto, marquei ${d.remedio} ✓`);
+      await carregar();
+    } catch (e) {
+      mostrarAviso(frase(e));
+      throw e;
+    }
+  }
+
   async function tomarDepois(d: Dose) {
     if (!token) return;
     try {
@@ -226,6 +238,7 @@ export default function App() {
         passadas={doses.filter((d) => d.adiada && d.adiado_de === blocoNav.horario)}
         onConfirmar={(ds) => confirmarEscolha(blocoNav, ds)}
         onTomarDepois={tomarDepois}
+        onTomeiAtrasado={tomeiAtrasado}
         onVoltar={() => setNav({ tela: "hoje" })}
       />
     );

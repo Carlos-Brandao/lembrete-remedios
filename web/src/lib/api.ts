@@ -76,6 +76,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 export const api = {
   hoje: (token: string) => rpc<Dose[]>("hoje", { p_token: token }),
   tomei: (token: string, dose: string) => rpc<void>("tomei", { p_token: token, p_dose: dose }),
+  /** Remédio de um bloco que já passou ("não tomado"): ela tomou depois. */
+  tomeiAtrasado: (token: string, dose: string) => rpc<void>("tomei_atrasado", { p_token: token, p_dose: dose }),
   /** "Tomei todos" de um horário. Devolve quantas marcou. */
   tomeiHorario: (token: string, horario: string) =>
     rpc<number>("tomei_horario", { p_token: token, p_horario: horario }),

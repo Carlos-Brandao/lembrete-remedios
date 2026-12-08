@@ -12,11 +12,12 @@ type Props = {
   /** Marca as doses; devolve os nomes das que falharam (vazio = tudo certo). */
   onConfirmar: (doses: Dose[]) => Promise<string[]>;
   onTomarDepois: (d: Dose) => Promise<void>;
+  onTomeiAtrasado: (d: Dose) => Promise<void>;
   onVoltar: () => void;
 };
 
 /** Tela 02: tudo começa marcado; ela desmarca o que NÃO tomou. */
-export function TelaEscolher({ bloco, passadas = [], onConfirmar, onTomarDepois, onVoltar }: Props) {
+export function TelaEscolher({ bloco, passadas = [], onConfirmar, onTomarDepois, onTomeiAtrasado, onVoltar }: Props) {
   const falta = faltando(bloco);
   const tomadas = bloco.doses.filter((d) => d.status === "tomada");
   const esquecidas = bloco.doses.filter((d) => d.status === "esquecida");
@@ -39,6 +40,17 @@ export function TelaEscolher({ bloco, passadas = [], onConfirmar, onTomarDepois,
     const erros = await onConfirmar(marcadas);
     setOcupado(false);
     setFalhas(erros);
+  }
+
+  async function atrasado(d: Dose) {
+    setOcupado(true);
+    try {
+      await onTomeiAtrasado(d);
+    } catch {
+      // o aviso com o motivo já aparece embaixo
+    } finally {
+      setOcupado(false);
+    }
   }
 
   async function depois(d: Dose) {
@@ -109,21 +121,24 @@ export function TelaEscolher({ bloco, passadas = [], onConfirmar, onTomarDepois,
       {tomadas.map((d) => (
         <div key={d.dose_id} className="cartao ja-tomado">
           <NomeDose d={d} />
-          <span><CircleCheck /> Tomado</span>
+          <span className="ja-tomado__estado"><CircleCheck /> Tomado</span>
         </div>
       ))}
 
       {esquecidas.map((d) => (
         <div key={d.dose_id} className="cartao ja-tomado ja-tomado--nao">
           <NomeDose d={d} />
-          <span><CircleX /> Não tomado</span>
+          <span className="ja-tomado__estado"><CircleX /> Não tomado</span>
+          <button type="button" className="tomei-atrasado" disabled={ocupado} onClick={() => atrasado(d)}>
+            <Check strokeWidth={3} /> Tomei atrasado
+          </button>
         </div>
       ))}
 
       {passadas.map((d) => (
         <div key={d.dose_id} className="cartao ja-tomado ja-tomado--passou">
           <NomeDose d={d} />
-          <span><ArrowRight /> Foi para {d.horario}</span>
+          <span className="ja-tomado__estado"><ArrowRight /> Foi para {d.horario}</span>
         </div>
       ))}
 
