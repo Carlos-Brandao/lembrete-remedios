@@ -78,7 +78,7 @@ function run(argv) {
   for (const b of JSON.parse(json)) {
     if (existentes.includes(b.bloco + "|" + b.dia)) continue;
     lista.reminders.push(app.Reminder({ name: b.titulo, body: corpo(b.bloco, b.dia), remindMeDate: new Date(b.quando) }));
-    criados.push(b.bloco);
+    criados.push(b.dia + " " + b.bloco);
   }
   return JSON.stringify(criados);
 }`;
@@ -112,17 +112,24 @@ const lembretes = {
 const FUSO = process.env.REMEDIOS_FUSO || "-03:00";
 const minutos = (hhmm) => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + m; };
 
+const paraAgendar = (dia, b, remedios) => ({
+  bloco: b.bloco,
+  dia: dia.dia,
+  quando: `${dia.dia}T${b.hora}:00${FUSO}`,
+  titulo: `💊 ${b.hora} · ${b.bloco}: ` + remedios.map((r) => r.nome).join(", "),
+});
+
 /** Blocos de hoje que ainda vão chegar e têm remédio faltando → lembrete com alarme na hora. */
 export function blocosParaAgendar(dia) {
   const agora = minutos(dia.agora);
   return (dia.blocos || [])
     .filter((b) => minutos(b.hora) > agora && b.remedios.some((r) => r.estado === "falta"))
-    .map((b) => ({
-      bloco: b.bloco,
-      dia: dia.dia,
-      quando: `${dia.dia}T${b.hora}:00${FUSO}`,
-      titulo: `💊 ${b.hora} · ${b.bloco}: ` + b.remedios.filter((r) => r.estado === "falta").map((r) => r.nome).join(", "),
-    }));
+    .map((b) => paraAgendar(dia, b, b.remedios.filter((r) => r.estado === "falta")));
+}
+
+/** Todos os blocos de amanhã (GET /amanha): o alarme fica no iPhone mesmo que o Mac durma à noite. */
+export function blocosDeAmanha(amanha) {
+  return (amanha?.blocos || []).filter((b) => b.remedios?.length).map((b) => paraAgendar(amanha, b, b.remedios));
 }
 
 // ---- Ciclo da rotina ----
@@ -148,13 +155,18 @@ async function ciclo() {
 
   const { dados: dia } = concluidos.length ? await api("GET", "/dia") : { dados: antes };
   const comFalta = new Set((dia.blocos || []).filter((b) => b.remedios.some((x) => x.estado === "falta")).map((b) => b.bloco));
+  // Apaga: concluídos; de dias que já passaram; e os de hoje cujo bloco não tem mais nada faltando.
+  // Os de amanhã ficam (o dia deles ainda não chegou).
+  const deHoje = (r) => !r.dia || r.dia === dia.dia;
   const apagar = doLembretes
-    .filter((r) => r.concluido || !comFalta.has(r.bloco) || (r.dia && r.dia !== dia.dia))
+    .filter((r) => r.concluido || (r.dia && r.dia < dia.dia) || (deHoje(r) && !comFalta.has(r.bloco)))
     .map((r) => r.id);
   try { lembretes.apagar(apagar); } catch (e) { feito.erros.push(`Lembretes: ${e.message}`); }
 
   try {
-    feito.lembretes_agendados = lembretes.agendar(blocosParaAgendar(dia)) ?? [];
+    const { status, dados: amanha } = await api("GET", "/amanha");
+    const blocos = [...blocosParaAgendar(dia), ...(status === 200 ? blocosDeAmanha(amanha) : [])];
+    feito.lembretes_agendados = lembretes.agendar(blocos) ?? [];
   } catch (e) {
     feito.erros.push(`Lembretes: ${e.message}`);
   }

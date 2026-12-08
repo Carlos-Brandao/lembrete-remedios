@@ -32,7 +32,7 @@ node remedios.mjs ciclo
 O comando faz quatro coisas:
 1. Lembrete marcado como concluído no iPhone dela vira "tomei" daquele bloco.
 2. Apaga os lembretes de blocos que não têm mais nada faltando.
-3. Agenda no Lembretes um lembrete com alarme para cada bloco de hoje que ainda vai chegar (na hora do bloco).
+3. Agenda no Lembretes um lembrete com alarme para cada bloco de hoje que ainda vai chegar e para todos os de amanhã (na hora do bloco). Assim o alarme toca no iPhone dela mesmo se o Mac dormir.
 4. Cria o alarme no Lembretes para cada aviso novo e devolve as `mensagens` para você mandar.
 
 ## O que fazer com o resultado do `ciclo`

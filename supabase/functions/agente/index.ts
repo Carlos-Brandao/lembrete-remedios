@@ -2,6 +2,7 @@
 // Autenticação: header "Authorization: Bearer rmd_live_…" (só o hash fica no banco; revogada → 401).
 //
 //   GET  /dia           blocos de hoje, o que falta, bloco atual
+//   GET  /amanha        prévia dos blocos e remédios de amanhã (para agendar alarmes)
 //   GET  /eventos       mensagens novas para mandar a ela (lembretes, passagens, teste)
 //   POST /tomei         { remedio, bloco? }  → marca um remédio (nome aproximado)
 //   POST /tomei-bloco   { bloco? }           → marca o bloco atual inteiro (ou o informado)
@@ -50,6 +51,10 @@ Deno.serve(async (req) => {
   if (req.method === "GET" && rota === "/dia") {
     if (!pode("ver_dia")) return json({ erro: "sem permissão" }, 403);
     return chamar("agente_dia", {});
+  }
+  if (req.method === "GET" && rota === "/amanha") {
+    if (!pode("ver_dia")) return json({ erro: "sem permissão" }, 403);
+    return chamar("agente_amanha", {});
   }
   if (req.method === "GET" && rota === "/eventos") {
     if (!pode("ver_dia")) return json({ erro: "sem permissão" }, 403);
