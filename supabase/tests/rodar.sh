@@ -12,3 +12,4 @@ novo remedios_t1; psql -q -d remedios_t1 -f 10-cadastro.sql
 novo remedios_t2; psql -q -d remedios_t2 -f 20-insistencia.sql
 psql -q -d remedios_t2 -f 30-agente.sql   # reaproveita o banco do teste anterior
 psql -q -d remedios_t2 -f 40-duas-chaves.sql
+psql -q -d remedios_t2 -f 50-usuario-cuidador.sql

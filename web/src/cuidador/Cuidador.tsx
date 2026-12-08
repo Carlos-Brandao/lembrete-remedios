@@ -1,7 +1,7 @@
-// Área do cuidador (/cuidador): login com link mágico e abas Blocos | Remédios | OpenBot.
+// Área do cuidador (/cuidador): login com usuário e senha (ou link por e-mail) e abas Blocos | Remédios | OpenBot.
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Bot, Layers, LogOut, Mail, Pill } from "lucide-react";
+import { Bot, KeyRound, Layers, LogIn, LogOut, Mail, Pill } from "lucide-react";
 import { cuidador, supabase, type BlocoCad, type RemedioCad } from "../lib/api";
 import { Aviso, Botao, Estado, LogoPet } from "../componentes/base";
 import { EditarBloco, TelaBlocos } from "./Blocos";
@@ -25,40 +25,125 @@ export default function Cuidador() {
   return <Area />;
 }
 
+function frase(m: string) {
+  if (/invalid login credentials/i.test(m)) return "Usuário ou senha errados.";
+  return m;
+}
+
 function Login() {
-  const [email, setEmail] = useState("");
+  const [usuario, setUsuario] = useState("");
+  const [senha, setSenha] = useState("");
+  const [comLink, setComLink] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    setOcupado(true);
+    setErro(null);
+    try {
+      if (comLink) { await cuidador.entrar(usuario.trim()); setEnviado(true); }
+      else await cuidador.entrarComSenha(usuario.trim().toLowerCase(), senha);
+    } catch (err) {
+      setErro(frase((err as Error).message));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   return (
     <main className="pagina cuid">
       <header className="cuid-cab">
         <LogoPet />
-        <div><h1>Área do cuidador</h1><p>Entre com o seu e-mail. Mandamos um link.</p></div>
+        <div><h1>Área do cuidador</h1><p>{comLink ? "Mandamos um link para o seu e-mail." : "Entre com o seu usuário e senha."}</p></div>
       </header>
       {enviado ? (
-        <p className="cartao cuid-cartao">Pronto. Abra o link que chegou em <strong>{email}</strong> neste aparelho.</p>
+        <p className="cartao cuid-cartao">Pronto. Abra o link que chegou em <strong>{usuario}</strong> neste aparelho.</p>
       ) : (
-        <form
-          className="cuid-cartao cartao"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setOcupado(true);
-            setErro(null);
-            try { await cuidador.entrar(email.trim()); setEnviado(true); }
-            catch (err) { setErro((err as Error).message); }
-            finally { setOcupado(false); }
-          }}
-        >
+        <form className="cuid-cartao cartao" onSubmit={enviar}>
           <label className="campo">
-            <span>E-mail</span>
-            <input className="entrada" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <span>{comLink ? "E-mail" : "Usuário ou e-mail"}</span>
+            <input className="entrada" type={comLink ? "email" : "text"} required autoComplete={comLink ? "email" : "username"}
+              autoCapitalize="none" autoCorrect="off" spellCheck={false} value={usuario} onChange={(e) => setUsuario(e.target.value)} />
           </label>
+          {!comLink && (
+            <label className="campo">
+              <span>Senha</span>
+              <input className="entrada" type="password" required autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
+            </label>
+          )}
           {erro && <p className="erro-form" role="alert">{erro}</p>}
-          <Botao type="submit" icone={<Mail />} disabled={ocupado}>Enviar link de entrada</Botao>
+          <Botao type="submit" icone={comLink ? <Mail /> : <LogIn />} disabled={ocupado}>
+            {comLink ? "Enviar link de entrada" : "Entrar"}
+          </Botao>
+          <button type="button" className="link" style={{ alignSelf: "center" }} onClick={() => { setComLink(!comLink); setErro(null); }}>
+            {comLink ? "Entrar com usuário e senha" : "Esqueci a senha / ainda não tenho senha"}
+          </button>
         </form>
       )}
     </main>
+  );
+}
+
+/** O cuidador escolhe o usuário e a senha para entrar sem link. */
+function MinhaConta({ avisar }: { avisar: (t: string) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [usuario, setUsuario] = useState("");
+  const [senha, setSenha] = useState("");
+  const [senha2, setSenha2] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    if (aberto) cuidador.meuUsuario().then((u) => setUsuario(u ?? "")).catch(() => {});
+  }, [aberto]);
+
+  if (!aberto)
+    return (
+      <button type="button" className="link" style={{ alignSelf: "center" }} onClick={() => setAberto(true)}>
+        <KeyRound /> Meu usuário e senha
+      </button>
+    );
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    setErro(null);
+    if (senha && senha.length < 8) return setErro("A senha precisa de pelo menos 8 caracteres.");
+    if (senha !== senha2) return setErro("As duas senhas estão diferentes.");
+    setOcupado(true);
+    try {
+      const u = await cuidador.definirUsuario(usuario);
+      if (senha) await cuidador.definirSenha(senha);
+      setSenha(""); setSenha2(""); setAberto(false);
+      avisar(senha ? `Pronto. Entre com o usuário ${u} e a nova senha.` : `Pronto. Seu usuário é ${u}.`);
+    } catch (err) {
+      setErro((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="cuid-cartao cartao" onSubmit={salvar}>
+      <h2>Meu usuário e senha</h2>
+      <label className="campo">
+        <span>Usuário</span>
+        <input className="entrada" type="text" required autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="ex.: carlos" />
+      </label>
+      <label className="campo">
+        <span>Nova senha (deixe em branco para manter)</span>
+        <input className="entrada" type="password" autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
+      </label>
+      <label className="campo">
+        <span>Repita a nova senha</span>
+        <input className="entrada" type="password" autoComplete="new-password" value={senha2} onChange={(e) => setSenha2(e.target.value)} />
+      </label>
+      {erro && <p className="erro-form" role="alert">{erro}</p>}
+      <Botao type="submit" icone={<KeyRound />} disabled={ocupado}>Salvar</Botao>
+      <button type="button" className="link" style={{ alignSelf: "center" }} onClick={() => setAberto(false)}>Cancelar</button>
+    </form>
   );
 }
 
@@ -94,7 +179,7 @@ function Area() {
   if (erro && !blocos)
     return (
       <main className="pagina cuid">
-        <p className="erro-form" role="alert">{erro.includes("sem paciente") ? "Este login ainda não está ligado a nenhuma pessoa. Veja o README (vincular cuidador)." : erro}</p>
+        <p className="erro-form" role="alert">{erro.includes("sem paciente") ? "Este login não é de cuidador. Se você entrou com a conta da paciente, saia e entre com a sua." : erro}</p>
         <Botao variante="secundario" icone={<LogOut />} onClick={() => cuidador.sair()}>Sair</Botao>
       </main>
     );
@@ -116,6 +201,7 @@ function Area() {
         {aba === "blocos" && <TelaBlocos blocos={blocos} onEditar={(id) => setEdicao({ tipo: "bloco", id })} />}
         {aba === "remedios" && <TelaRemedios blocos={blocos} remedios={remedios} onEditar={(id) => setEdicao({ tipo: "remedio", id })} />}
         {aba === "openbot" && <TelaOpenBot avisar={avisar} />}
+        <MinhaConta avisar={avisar} />
         <button type="button" className="link" style={{ alignSelf: "center" }} onClick={() => cuidador.sair()}>
           <LogOut /> Sair
         </button>

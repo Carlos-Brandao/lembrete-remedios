@@ -36,8 +36,8 @@ export function pegarToken(): string | null {
   return localStorage.getItem(CHAVE);
 }
 
-/** Login da paciente com usuário (ex.: "sheila") ou e-mail, e senha. Guarda o token dela no aparelho. */
-export async function entrarPaciente(usuario: string, senha: string): Promise<string> {
+/** Abre a sessão com usuário (ex.: "sheila") ou e-mail, e senha. Serve para a paciente e o cuidador. */
+async function entrarComSenha(usuario: string, senha: string): Promise<void> {
   if (usuario.includes("@")) {
     const { error } = await supabase.auth.signInWithPassword({ email: usuario, password: senha });
     if (error) throw new Error(error.message);
@@ -47,6 +47,11 @@ export async function entrarPaciente(usuario: string, senha: string): Promise<st
     const r = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
     if (r.error) throw new Error(r.error.message);
   }
+}
+
+/** Login da paciente. Guarda o token dela no aparelho. */
+export async function entrarPaciente(usuario: string, senha: string): Promise<string> {
+  await entrarComSenha(usuario, senha);
   return tokenDaSessao();
 }
 
@@ -132,6 +137,7 @@ export type StatusOpenBot = {
 };
 
 export const cuidador = {
+  entrarComSenha,
   entrar: async (email: string) => {
     const { error } = await supabase.auth.signInWithOtp({
       email,
@@ -140,6 +146,12 @@ export const cuidador = {
     if (error) throw new Error(error.message);
   },
   sair: () => supabase.auth.signOut(),
+  meuUsuario: () => rpc<string | null>("meu_usuario_cuidador", {}),
+  definirUsuario: (usuario: string) => rpc<string>("definir_usuario_cuidador", { p_usuario: usuario }),
+  definirSenha: async (senha: string) => {
+    const { error } = await supabase.auth.updateUser({ password: senha });
+    if (error) throw new Error(error.message);
+  },
 
   listarBlocos: () => rpc<BlocoCad[]>("listar_blocos", {}),
   salvarBloco: (b: { id: string | null; nome: string; hora: string; icone: IconeBlocoCad; remedios: string[] }) =>
